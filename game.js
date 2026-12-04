@@ -5,7 +5,7 @@
 'use strict';
 
 var CHUNK=16, HEIGHT=32, WATER_LEVEL=8, RENDER_R=3, LOAD_R=RENDER_R+2;
-var B={ AIR:0, GRASS:1, DIRT:2, STONE:3, SAND:4, WATER:5, WOOD:6, LEAVES:7, PLANK:8, COAL:9, IRON:10, COBBLE:11, CRAFT:12, BRICK:13, GLASS:14, FLOWER:15, TALLGRASS:16, TORCH:17, SLAB_STONE:18, SLAB_WOOD:19, WOOL:20, PORK:21, FLOWER_Y:22, FLOWER_B:23, STICK:24, WOOD_PICK:25, STONE_PICK:26, WOOD_SWORD:27, STONE_SWORD:28 };
+var B={ AIR:0, GRASS:1, DIRT:2, STONE:3, SAND:4, WATER:5, WOOD:6, LEAVES:7, PLANK:8, COAL:9, IRON:10, COBBLE:11, CRAFT:12, BRICK:13, GLASS:14, FLOWER:15, TALLGRASS:16, TORCH:17, SLAB_STONE:18, SLAB_WOOD:19, WOOL:20, PORK:21, FLOWER_Y:22, FLOWER_B:23, STICK:24, WOOD_PICK:25, STONE_PICK:26, WOOD_SWORD:27, STONE_SWORD:28, APPLE:29 };
 var NON_OPAQUE={}; NON_OPAQUE[B.WATER]=1; NON_OPAQUE[B.GLASS]=1; NON_OPAQUE[B.FLOWER]=1; NON_OPAQUE[B.TALLGRASS]=1; NON_OPAQUE[B.TORCH]=1;
 var SOLID={};
 [B.GRASS,B.DIRT,B.STONE,B.SAND,B.WOOD,B.LEAVES,B.PLANK,B.COAL,B.IRON,B.COBBLE,B.CRAFT,B.BRICK,B.GLASS,
@@ -14,7 +14,7 @@ var NAMES={}; NAMES[B.GRASS]='草'; NAMES[B.DIRT]='土'; NAMES[B.STONE]='石'; N
 NAMES[B.WOOD]='木'; NAMES[B.LEAVES]='叶'; NAMES[B.PLANK]='木板'; NAMES[B.COAL]='煤'; NAMES[B.IRON]='铁'; NAMES[B.COBBLE]='圆石'; NAMES[B.CRAFT]='工作台'; NAMES[B.BRICK]='石砖'; NAMES[B.GLASS]='玻璃';
 NAMES[B.FLOWER]='花'; NAMES[B.TALLGRASS]='草'; NAMES[B.TORCH]='火把'; NAMES[B.SLAB_STONE]='石台阶'; NAMES[B.SLAB_WOOD]='木台阶'; NAMES[B.WOOL]='羊毛'; NAMES[B.PORK]='肉';
 NAMES[B.FLOWER_Y]='黄花'; NAMES[B.FLOWER_B]='蓝花';
-NAMES[B.STICK]='木棍'; NAMES[B.WOOD_PICK]='木镐'; NAMES[B.STONE_PICK]='石镐'; NAMES[B.WOOD_SWORD]='木剑'; NAMES[B.STONE_SWORD]='石剑';
+NAMES[B.STICK]='木棍'; NAMES[B.WOOD_PICK]='木镐'; NAMES[B.STONE_PICK]='石镐'; NAMES[B.WOOD_SWORD]='木剑'; NAMES[B.STONE_SWORD]='石剑'; NAMES[B.APPLE]='苹果';
 var PLACEABLE=[B.GRASS,B.DIRT,B.STONE,B.SAND,B.WOOD,B.LEAVES,B.PLANK,B.COAL,B.COBBLE,B.CRAFT,B.BRICK,B.GLASS,B.FLOWER,B.TALLGRASS,B.TORCH,B.SLAB_STONE,B.SLAB_WOOD,B.WOOL,B.FLOWER_Y,B.FLOWER_B];
 var HOTBAR_SIZE=9;
 var hotSlots=[B.GRASS,B.DIRT,B.STONE,B.SAND,B.WOOD,B.LEAVES,B.PLANK,B.COBBLE,B.CRAFT];
@@ -1961,6 +1961,7 @@ function doBreak(){
   else if(t===B.IRON) advance('iron', ADV.iron[0], ADV.iron[1]);
   if(t!==B.WATER) invAdd(t,1);
   gainXp(1);
+  if(t===B.LEAVES && Math.random()<0.12){ invAdd(B.APPLE,1); chatAdd('系统','从树叶里捡到苹果 ×1','sys'); }
 }
 function doPlace(){
   var hit=raycast(6); if(!hit) return;
@@ -1992,7 +1993,7 @@ function doTapAction(){
 var bagTab='all';
 function itemCategory(t){
   if(t===B.FLOWER||t===B.FLOWER_Y||t===B.FLOWER_B||t===B.TALLGRASS) return 'plant';
-  if(t===B.PORK) return 'food';
+  if(t===B.PORK||t===B.APPLE) return 'food';
   if(t===B.WATER) return 'misc';
   return 'block';
 }
@@ -2048,6 +2049,20 @@ function openBag(){
     eat.addEventListener('pointerdown', doEat);
     eat.addEventListener('click', doEat);
     p.appendChild(eat);
+  }
+  if(invCount(B.APPLE)>0){
+    var ae=document.createElement('div'); ae.className='bigbtn';
+    ae.textContent='吃苹果×1  →  回复 2 点血 + 3 点饥饿';
+    function doApple(e){ if(e){e.preventDefault();e.stopPropagation();}
+      if(invCount(B.APPLE)<=0) return;
+      invTake(B.APPLE,1);
+      health=Math.min(maxHealth,health+2);
+      hunger=Math.min(maxHunger,hunger+3);
+      heartsUi(); hungerUi(); sfxCraft(); toast('吃了苹果'); openBag();
+    }
+    ae.addEventListener('pointerdown', doApple);
+    ae.addEventListener('click', doApple);
+    p.appendChild(ae);
   }
   var sup=document.createElement('div'); sup.className='cclose';
   sup.style.background='rgba(110,190,48,.35)';
@@ -2278,6 +2293,17 @@ function drawTool(bt){
 }
 function iconFor(bt){
   if(TOOLS[bt]) return drawTool(bt);
+  if(bt===B.APPLE){
+    var ac=document.createElement('canvas'); ac.width=32; ac.height=32;
+    var ag=ac.getContext('2d');
+    ag.fillStyle='#c8302a'; ag.beginPath(); ag.arc(16,19,10,0,6.284); ag.fill();
+    ag.fillStyle='#e0574f'; ag.beginPath(); ag.arc(13,16,4,0,6.284); ag.fill();
+    ag.fillStyle='#5a3a1e'; ag.fillRect(15,5,2,6);
+    ag.fillStyle='#4c9e3a'; ag.fillRect(17,5,6,3);
+    var ad=document.createElement('div'); ad.className='icon';
+    ad.style.backgroundImage='url('+ac.toDataURL()+')';
+    return ad;
+  }
   if(bt===B.PORK){
     var mc=document.createElement('canvas'); mc.width=32; mc.height=32;
     var mg=mc.getContext('2d');
@@ -2646,7 +2672,9 @@ function updatePerf(){
   var mem='';
   try{ if(performance.memory) mem=' · 内存 '+(performance.memory.usedJSHeapSize/1048576).toFixed(0)+'MB'; }catch(e){}
   el.textContent='FPS '+fps+' · 区块 '+chunkCache.size+' · 队列 '+meshQueue.length+
-    ' · 三角面 '+(tris/1000).toFixed(1)+'k · 绘制 '+calls+' 次'+mem;
+    ' · 三角面 '+(tris/1000).toFixed(1)+'k · 绘制 '+calls+' 次'+mem+
+    ' · XYZ '+player.pos.x.toFixed(1)+'/'+player.pos.y.toFixed(1)+'/'+player.pos.z.toFixed(1)+
+    ' · 生物 '+(mobs.length)+'(僵尸'+countZombies()+') · '+dayPhase()+' '+clockText();
 }
 
 // ===================== 暂停 / 设置 =====================

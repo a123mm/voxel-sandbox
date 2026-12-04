@@ -299,6 +299,12 @@ setTimeout(() => {
     check('水会向四周流', flowed > 0, '扩散格数=' + flowed);
     check('相邻格变成水', M.getBlock(wx2 + 1, wy2, wz2) === M.B.WATER || M.getBlock(wx2, wy2, wz2 + 1) === M.B.WATER);
 
+    console.log('===== 0zz) 苹果 / F3 =====');
+    check('有苹果物品', M.NAMES[M.B.APPLE] === '苹果');
+    check('苹果算食物', M.category(M.B.APPLE) === 'food');
+    M.invAdd(M.B.APPLE, 2);
+    check('苹果能进背包', M.invCount(M.B.APPLE) >= 2);
+
     console.log('===== 0z) 僵尸 =====');
     check('僵尸生物已定义', M.MOB_TYPES ? !!M.MOB_TYPES.zombie : true);
     const z = M.spawnZombie();
