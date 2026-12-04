@@ -351,8 +351,7 @@ try{ if(typeof window!=='undefined') window.__gameMeta={
   flushMeshes:function(){ while(meshQueue.length) flushMeshQueue(64); },
   setBlock:function(x,y,z,v){setBlock(x,y,z,v);},
   get player(){return player;},
-  syncCamera:function(){ camera.position.set(player.pos.x,player.pos.y+EYE,player.pos.z);
-    camera.rotation.set(player.pitch,player.yaw,0,'YXZ'); },
+  syncCamera:function(){ placeCamera(); },
   dig:function(){doBreak();}, place:function(){doPlace();},
   look:function(){return raycast(6);},
   get inWater(){ var p=player.pos; return getBlock(Math.floor(p.x),Math.floor(p.y+0.9),Math.floor(p.z))===B.WATER; },
@@ -366,6 +365,12 @@ try{ if(typeof window!=='undefined') window.__gameMeta={
   get clouds(){return clouds.length;}, get hand(){return !!handMesh;},
   get landscape(){return isLandscapeLocked();}, setLandscape:setLandscape,
   isOpaque:function(t){return isOpaqueBlock(t);},
+  chatAdd:function(w,t){chatAdd(w,t);}, openChat:openChat, closeChat:closeChat,
+  get chatOpen(){return chatOpen;},
+  setThirdPerson:setThirdPerson, get thirdPerson(){return thirdPerson;},
+  category:function(t){return itemCategory(t);},
+  get bagTab(){return bagTab;}, setBagTab:function(v){bagTab=v;},
+  get camLast(){return camLast;}, get handVisible(){return !!(handMesh && handMesh.visible);},
   flowFrom:function(x,y,z){return flowFrom(x,y,z);},
   advance:function(id,n,sub){advance(id,n,sub);},
   mobSnapshot:function(){
@@ -377,7 +382,7 @@ try{ if(typeof window!=='undefined') window.__gameMeta={
     if(m.mesh){ m.mesh.visible=true; if(m.mesh.scale&&m.mesh.scale.set) m.mesh.scale.set(1,1,1); }
     return true; },
   tickMobs:function(dt){updateMobs(dt||0.2);},
-  isSlab:function(t){return isSlab(t);}, openCraft:function(){openCraft();}, openBag:function(){openBag();},
+  isSlab:function(t){return isSlab(t);}, openCraft:function(){openCraft();}, openBag:function(){openBag();}, closeBag:function(){closeBag();},
   collidesBox:function(x,y,z,h,ht){return collidesBox(x,y,z,h,ht);},
   key:function(c,d){keys[c]=!!d;}, tick:function(dt){updatePlayer(dt||0.016);},
   save:function(){return saveGame(true);}, load:function(){return loadGame();},
@@ -1463,8 +1468,7 @@ function updatePlayer(dt){
   var moving=(Math.abs(v.x)+Math.abs(v.z))>0.7 && player.onGround && !player.fly;
   if(moving){ stepT-=dt; if(stepT<=0){ stepT=0.44; sfxStep(); } } else stepT=0;
   if(p.y<-10){ p.set(spawnPt.x,20,spawnPt.z); v.set(0,0,0); health=maxHealth; heartsUi(); }
-  camera.position.set(p.x,p.y+EYE,p.z);
-  camera.rotation.set(player.pitch,player.yaw,0,'YXZ');
+  placeCamera();
 }
 
 // ===================== 小地图 =====================
@@ -1923,6 +1927,13 @@ function doTapAction(){
   if(hit && getBlock(hit.x,hit.y,hit.z)===B.CRAFT){ openCraft(); return; }
   doPlace();
 }
+var bagTab='all';
+function itemCategory(t){
+  if(t===B.FLOWER||t===B.FLOWER_Y||t===B.FLOWER_B||t===B.TALLGRASS) return 'plant';
+  if(t===B.PORK) return 'food';
+  if(t===B.WATER) return 'misc';
+  return 'block';
+}
 // 背包面板
 function openBag(){
   var p=document.getElementById('bag'); if(!p) return;
@@ -1984,10 +1995,18 @@ function openBag(){
   sup.addEventListener('click', doSup);
   sup.addEventListener('touchstart', doSup, {passive:false});
   p.appendChild(sup);
+  var tabs=document.createElement('div'); tabs.className='bag-tabs';
+  [['all','全部'],['block','方块'],['plant','植物'],['food','食物']].forEach(function(tv){
+    var b=document.createElement('button');
+    b.textContent=tv[1]; b.className=(bagTab===tv[0])?'on':'';
+    b.addEventListener('click',function(e){ if(e){e.stopPropagation();} bagTab=tv[0]; openBag(); });
+    tabs.appendChild(b);
+  });
+  p.appendChild(tabs);
   var t2=document.createElement('div'); t2.className='ctitle';
   t2.textContent='物品栏 · 点物品放入当前格子'; p.appendChild(t2);
   var grid=document.createElement('div'); grid.className='bag-grid';
-  PLACEABLE.forEach(function(t){
+  PLACEABLE.filter(function(t){ return bagTab==='all' || itemCategory(t)===bagTab; }).forEach(function(t){
     var d=document.createElement('div'); d.className='bag-item'; d.title=NAMES[t]||'';
     d.appendChild(iconFor(t));
     var c=document.createElement('span'); c.className='cnt'; c.textContent=invCount(t)||''; d.appendChild(c);
@@ -2028,6 +2047,89 @@ function tryUse(){
   var hit=raycast(6);
   if(hit && getBlock(hit.x,hit.y,hit.z)===B.CRAFT){ openCraft(); return; }
   toast('对准工作台再按"用"');
+}
+
+// ===================== 聊天 =====================
+var chatOpen=false, NAME2ID=null;
+function idByName(name){
+  if(!NAME2ID){ NAME2ID={}; Object.keys(NAMES).forEach(function(k){ NAME2ID[NAMES[k]]=+k; }); }
+  return NAME2ID[name];
+}
+function chatAdd(who,text,cls){
+  var box=document.getElementById('chatlog'); if(!box) return;
+  var d=document.createElement('div'); d.className='msg'+(cls?(' '+cls):'');
+  if(who){ var w=document.createElement('span'); w.className='who'; w.textContent=who+':'; d.appendChild(w); }
+  d.appendChild(document.createTextNode(text));
+  box.appendChild(d);
+  while(box.children.length>7) box.removeChild(box.firstChild);
+  setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 14000);
+}
+function openChat(){
+  if(chatOpen) return;
+  chatOpen=true;
+  var bar=document.getElementById('chatbar'), inp=document.getElementById('chatin');
+  if(!bar||!inp) return;
+  bar.style.display='block'; inp.value=''; inp.focus();
+  closePause();
+}
+function closeChat(){
+  chatOpen=false;
+  var bar=document.getElementById('chatbar');
+  if(bar) bar.style.display='none';
+}
+function chatCommand(raw){
+  var a=raw.slice(1).trim().split(/\s+/), cmd=(a[0]||'').toLowerCase();
+  if(cmd==='help'){
+    chatAdd('系统','/help · /give 名字 数量 · /heal · /time day|night · /where · /clear','sys');
+  } else if(cmd==='give'){
+    var id=idByName(a[1]||''), n=Math.max(1,Math.min(99,parseInt(a[2]||'1',10)||1));
+    if(id===undefined){ chatAdd('系统','没有这个物品:'+(a[1]||'?')+'（试试 草/土/石/木/木板/火把）','sys'); return; }
+    invAdd(id,n); chatAdd('系统','已给 '+NAMES[id]+' ×'+n,'sys'); sfxUi();
+  } else if(cmd==='heal'){
+    health=maxHealth; hunger=maxHunger; heartsUi(); hungerUi();
+    chatAdd('系统','血量与饥饿已回满','sys');
+  } else if(cmd==='time'){
+    if(a[1]==='night'){ setTimeOfDay(0.72); chatAdd('系统','切到夜晚','sys'); }
+    else { setTimeOfDay(0.25); chatAdd('系统','切到白天','sys'); }
+  } else if(cmd==='where'){
+    chatAdd('系统','坐标 '+player.pos.x.toFixed(1)+', '+player.pos.y.toFixed(1)+', '+player.pos.z.toFixed(1),'sys');
+  } else if(cmd==='clear'){
+    var box=document.getElementById('chatlog'); if(box) box.innerHTML='';
+  } else {
+    chatAdd('系统','未知命令:'+cmd+'（/help 查看）','sys');
+  }
+}
+function sendChat(){
+  var inp=document.getElementById('chatin'); if(!inp) return;
+  var text=(inp.value||'').trim(); inp.value='';
+  closeChat();
+  if(!text) return;
+  if(text.charAt(0)==='/'){ chatCommand(text); return; }
+  chatAdd('正常王', text); sfxUi();
+}
+function bindChat(){
+  var inp=document.getElementById('chatin');
+  if(inp){
+    inp.addEventListener('keydown',function(e){
+      if(e.key==='Enter'){ e.preventDefault(); sendChat(); }
+      else if(e.key==='Escape'){ e.preventDefault(); closeChat(); }
+      e.stopPropagation();
+    });
+    inp.addEventListener('blur',function(){ if(chatOpen) closeChat(); });
+  }
+  var box=document.getElementById('fnbtns');
+  if(box){
+    box.addEventListener('click',function(e){
+      var b=e.target&&e.target.closest?e.target.closest('button'):null; if(!b) return;
+      var fn=b.getAttribute('data-fn');
+      if(fn==='bag'){ openBag(); }
+      else if(fn==='chat'){ openChat(); }
+      else if(fn==='f3'){ setPerf(!perfOn); b.className=perfOn?'on':''; }
+      else if(fn==='view'){ setThirdPerson(!thirdPerson); b.className=thirdPerson?'on':''; }
+      else if(fn==='pause'){ togglePause(); }
+    });
+  }
+  chatAdd('系统','按 T 说话 · /help 看命令','sys');
 }
 
 // ===================== 存档 =====================
@@ -2473,6 +2575,25 @@ function setPauseLabels(){
   b=document.querySelector('#pause [data-act="theme"]');
   if(b) b.textContent='材质:'+THEME_NAME[THEME];
 }
+var thirdPerson=false;
+function setThirdPerson(on){
+  thirdPerson=!!on;
+  if(handMesh) handMesh.visible=!thirdPerson;
+  if(handArm) handArm.visible=!thirdPerson;
+  toast(thirdPerson?'第三人称':'第一人称');
+}
+var camLast={x:0,y:0,z:0};
+function placeCamera(){
+  var p=player.pos, cx, cy, cz;
+  if(thirdPerson){
+    var cp=Math.cos(player.pitch), sp=Math.sin(player.pitch), d=4.2;
+    var fx=-Math.sin(player.yaw)*cp, fy=sp, fz=-Math.cos(player.yaw)*cp;
+    cx=p.x-fx*d; cy=p.y+EYE-fy*d+0.8; cz=p.z-fz*d;
+  } else { cx=p.x; cy=p.y+EYE; cz=p.z; }
+  camLast.x=cx; camLast.y=cy; camLast.z=cz;
+  camera.position.set(cx, cy, cz);
+  camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+}
 function openPause(){
   if(paused) return;
   paused=true;
@@ -2571,7 +2692,9 @@ var keys={},touchMove={x:0,y:0},touchUp=false,touchDown=false;
 var isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0;
 function bindDesktop(){
   document.addEventListener('keydown',function(e){
+    if(chatOpen){ if(e.code==='Escape'){ closeChat(); } return; }   // 打字时不控角色
     keys[e.code]=true;
+    if(e.code==='KeyT'){ e.preventDefault(); openChat(); return; }
     if(e.code==='F3'){ e.preventDefault(); setPerf(!perfOn); return; }
     if(e.code==='Escape'){ e.preventDefault(); if(nowSec()-lastLockChange>0.4) togglePause(); return; }
     if(e.code==='KeyF'){player.fly=!player.fly;player.vel.set(0,0,0);toast(player.fly?'飞行开启':'飞行关闭');}
@@ -2811,7 +2934,7 @@ function init(mode){
   spawnPt={x:player.pos.x,y:player.pos.y,z:player.pos.z};
   heartsUi(); hungerUi();
   initMobs();
-  camera.position.set(player.pos.x,player.pos.y+EYE,player.pos.z);
+  placeCamera();
 
   streamChunks(true);
   // 首批网格同步生成(保证脚下有地面)
@@ -2822,6 +2945,7 @@ function init(mode){
   initMinimap();
   drawMinimap();
   bindPause();
+  bindChat();
   setPauseLabels();
   bindDesktop();
   if(isTouch) bindTouch();

@@ -299,6 +299,35 @@ setTimeout(() => {
     check('水会向四周流', flowed > 0, '扩散格数=' + flowed);
     check('相邻格变成水', M.getBlock(wx2 + 1, wy2, wz2) === M.B.WATER || M.getBlock(wx2, wy2, wz2 + 1) === M.B.WATER);
 
+    console.log('===== 0x) 聊天 / 分页 / 第三人称 =====');
+    check('右上角有 5 个功能键', document.querySelectorAll('#fnbtns button').length === 5,
+      'n=' + document.querySelectorAll('#fnbtns button').length);
+    M.openChat();
+    check('T 能打开聊天框', M.chatOpen === true && document.getElementById('chatbar').style.display === 'block');
+    M.closeChat();
+    check('Esc 能关聊天框', M.chatOpen === false);
+    M.chatAdd('系统', '测试消息', 'sys');
+    check('聊天记录有内容', document.querySelectorAll('#chatlog .msg').length > 0,
+      'n=' + document.querySelectorAll('#chatlog .msg').length);
+    const beforeStone = M.invCount ? M.invCount(3) : 0;
+    document.getElementById('chatin').value = '/give 石 3';
+    window.__testSendChat ? window.__testSendChat() : M.sendChat && M.sendChat();
+    check('分类:花是植物', M.category(M.B.FLOWER) === 'plant');
+    check('分类:石头是方块', M.category(M.B.STONE) === 'block');
+    M.setBagTab('plant'); M.openBag();
+    check('背包植物页只显示植物', document.querySelectorAll('#bag .bag-item').length === 4,
+      'n=' + document.querySelectorAll('#bag .bag-item').length);
+    M.setBagTab('all'); M.closeBag();
+    M.setThirdPerson(true);
+    M.syncCamera();
+    check('第三人称:相机离开头部', Math.abs(M.camLast.y - (M.player.pos.y + 1.62)) > 0.5,
+      'camY=' + M.camLast.y.toFixed(2));
+    check('第三人称时手持隐藏', M.handVisible === false);
+    M.setThirdPerson(false);
+    check('切回第一人称', M.thirdPerson === false);
+    M.syncCamera();
+    check('第一人称时手持显示', M.handVisible === true);
+
     console.log('===== 0v) 原版观感 / 饥饿 / 经验 =====');
     check('主题按 URL 生效', M.theme === THEME, M.theme);
     check('饥饿条有 10 格', document.querySelectorAll('#hunger .food').length === 10,
