@@ -5,7 +5,7 @@
 'use strict';
 
 var CHUNK=16, HEIGHT=32, WATER_LEVEL=8, RENDER_R=3, LOAD_R=RENDER_R+2;
-var B={ AIR:0, GRASS:1, DIRT:2, STONE:3, SAND:4, WATER:5, WOOD:6, LEAVES:7, PLANK:8, COAL:9, IRON:10, COBBLE:11, CRAFT:12, BRICK:13, GLASS:14, FLOWER:15, TALLGRASS:16, TORCH:17, SLAB_STONE:18, SLAB_WOOD:19, WOOL:20, PORK:21, FLOWER_Y:22, FLOWER_B:23 };
+var B={ AIR:0, GRASS:1, DIRT:2, STONE:3, SAND:4, WATER:5, WOOD:6, LEAVES:7, PLANK:8, COAL:9, IRON:10, COBBLE:11, CRAFT:12, BRICK:13, GLASS:14, FLOWER:15, TALLGRASS:16, TORCH:17, SLAB_STONE:18, SLAB_WOOD:19, WOOL:20, PORK:21, FLOWER_Y:22, FLOWER_B:23, STICK:24, WOOD_PICK:25, STONE_PICK:26, WOOD_SWORD:27, STONE_SWORD:28 };
 var NON_OPAQUE={}; NON_OPAQUE[B.WATER]=1; NON_OPAQUE[B.GLASS]=1; NON_OPAQUE[B.FLOWER]=1; NON_OPAQUE[B.TALLGRASS]=1; NON_OPAQUE[B.TORCH]=1;
 var SOLID={};
 [B.GRASS,B.DIRT,B.STONE,B.SAND,B.WOOD,B.LEAVES,B.PLANK,B.COAL,B.IRON,B.COBBLE,B.CRAFT,B.BRICK,B.GLASS,
@@ -14,6 +14,7 @@ var NAMES={}; NAMES[B.GRASS]='草'; NAMES[B.DIRT]='土'; NAMES[B.STONE]='石'; N
 NAMES[B.WOOD]='木'; NAMES[B.LEAVES]='叶'; NAMES[B.PLANK]='木板'; NAMES[B.COAL]='煤'; NAMES[B.IRON]='铁'; NAMES[B.COBBLE]='圆石'; NAMES[B.CRAFT]='工作台'; NAMES[B.BRICK]='石砖'; NAMES[B.GLASS]='玻璃';
 NAMES[B.FLOWER]='花'; NAMES[B.TALLGRASS]='草'; NAMES[B.TORCH]='火把'; NAMES[B.SLAB_STONE]='石台阶'; NAMES[B.SLAB_WOOD]='木台阶'; NAMES[B.WOOL]='羊毛'; NAMES[B.PORK]='肉';
 NAMES[B.FLOWER_Y]='黄花'; NAMES[B.FLOWER_B]='蓝花';
+NAMES[B.STICK]='木棍'; NAMES[B.WOOD_PICK]='木镐'; NAMES[B.STONE_PICK]='石镐'; NAMES[B.WOOD_SWORD]='木剑'; NAMES[B.STONE_SWORD]='石剑';
 var PLACEABLE=[B.GRASS,B.DIRT,B.STONE,B.SAND,B.WOOD,B.LEAVES,B.PLANK,B.COAL,B.COBBLE,B.CRAFT,B.BRICK,B.GLASS,B.FLOWER,B.TALLGRASS,B.TORCH,B.SLAB_STONE,B.SLAB_WOOD,B.WOOL,B.FLOWER_Y,B.FLOWER_B];
 var HOTBAR_SIZE=9;
 var hotSlots=[B.GRASS,B.DIRT,B.STONE,B.SAND,B.WOOD,B.LEAVES,B.PLANK,B.COBBLE,B.CRAFT];
@@ -35,7 +36,13 @@ var inv = {};                                  // 背包:方块类型 -> 数量
 function invCount(t){ return inv[t]||0; }
 function invAdd(t,n){ inv[t]=invCount(t)+n; updateHotbar(); }
 function invTake(t,n){ if(invCount(t)<n) return false; inv[t]-=n; updateHotbar(); return true; }
+var TOOLS={}; TOOLS[B.WOOD_PICK]=1; TOOLS[B.STONE_PICK]=1; TOOLS[B.WOOD_SWORD]=1; TOOLS[B.STONE_SWORD]=1; TOOLS[B.STICK]=1;
 var RECIPES = [
+  { in:{ 8:2 }, out:{ 24:4 }, basic:true },            // 木板×2 -> 木棍×4
+  { in:{ 8:3, 24:2 }, out:{ 25:1 }, basic:true },      // 木板×3+木棍×2 -> 木镐
+  { in:{ 8:2, 24:1 }, out:{ 27:1 }, basic:true },      // 木板×2+木棍×1 -> 木剑
+  { in:{ 11:3, 24:2 }, out:{ 26:1 } },                 // 圆石×3+木棍×2 -> 石镐(需工作台)
+  { in:{ 11:2, 24:1 }, out:{ 28:1 } },                 // 圆石×2+木棍×1 -> 石剑(需工作台)
   { in:{ 6:1 }, out:{ 8:4 },  basic:true },    // 木 -> 木板×4(背包里可做)
   { in:{ 8:4 }, out:{ 12:1 }, basic:true },    // 木板×4 -> 工作台(背包里可做)
   { in:{ 11:4 }, out:{ 13:1 } },               // 圆石×4 -> 石砖(需工作台)
@@ -370,7 +377,10 @@ try{ if(typeof window!=='undefined') window.__gameMeta={
   setThirdPerson:setThirdPerson, get thirdPerson(){return thirdPerson;},
   category:function(t){return itemCategory(t);},
   get bagTab(){return bagTab;}, setBagTab:function(v){bagTab=v;},
-  get camLast(){return camLast;}, get handVisible(){return !!(handMesh && handMesh.visible);},
+  get camLast(){return camLast;}, TOOLS:TOOLS, NAMES:NAMES,
+  invAdd:function(t,n){invAdd(t,n);}, invCount:function(t){return invCount(t);},
+  hasToolFor:function(t){return hasToolFor(t);},
+  setSlot:function(t){ hotSlots[selected]=t; buildHotbar(); }, get handVisible(){return !!(handMesh && handMesh.visible);},
   flowFrom:function(x,y,z){return flowFrom(x,y,z);},
   advance:function(id,n,sub){advance(id,n,sub);},
   mobSnapshot:function(){
@@ -1183,6 +1193,11 @@ function aoAt(x,y,z,n,vx,vy,vz){
   return 0.60+((s1&&s2)?0:(3-(s1+s2+cc)))*0.1333;
 }
 
+function hasToolFor(t){
+  if(t!==B.STONE && t!==B.COBBLE && t!==B.COAL && t!==B.IRON && t!==B.BRICK) return true;
+  var h=hotSlots[selected];
+  return h===B.WOOD_PICK||h===B.STONE_PICK;
+}
 function isOpaqueBlock(t){ return t!==B.AIR && !NON_OPAQUE[t] && !isPlant(t); }
 function isPlant(t){ return t===B.FLOWER || t===B.TALLGRASS || t===B.TORCH || t===B.FLOWER_Y || t===B.FLOWER_B; }
 // 花的染色(顶点色乘上去,不额外占图集)
@@ -1880,14 +1895,22 @@ function doBreak(){
     var ox=camera.position.x, oy=camera.position.y, oz=camera.position.z;
     blockT=Math.hypot(hit.x+0.5-ox,hit.y+0.5-oy,hit.z+0.5-oz)-0.8;
   }
-  if(mb && mb.t<blockT){ hurtMob(mb.mob,3); return; }
+  if(mb && mb.t<blockT){
+    var held2=hotSlots[selected], dmg=(held2===B.STONE_SWORD)?7:((held2===B.WOOD_SWORD)?5:3);
+    hurtMob(mb.mob,dmg); return;
+  }
   if(!hit||hit.y<=0) return;
   var t=getBlock(hit.x,hit.y,hit.z);
   // 简单方块(花草/火把)一发即碎;其它需要累积
   var soft=isPlant(t)||t===B.GLASS;
   if(!soft){
     var same=crackTarget && crackTarget.x===hit.x && crackTarget.y===hit.y && crackTarget.z===hit.z;
-    crackProg=same?crackProg+0.34:0.34;
+    var step=0.34, held=hotSlots[selected];
+    if(held===B.WOOD_PICK) step=0.45;
+    else if(held===B.STONE_PICK) step=0.62;
+    else if(held===B.WOOD_SWORD||held===B.STONE_SWORD) step=0.28;
+    if(!hasToolFor(t)) step=Math.min(step,0.22);          // 没镐挖石头/矿很慢
+    crackProg=same?crackProg+step:step;
     crackTarget={x:hit.x,y:hit.y,z:hit.z};
     if(crackProg<0.999){ handSwing=1; sfxStep(); updateCrack(); return; }
   }
@@ -1904,6 +1927,7 @@ function doBreak(){
 function doPlace(){
   var hit=raycast(6); if(!hit) return;
   var bt=hotSlots[selected];
+  if(TOOLS[bt]){ toast(NAMES[bt]+' 是工具:拿着它挖方块更快'); return; }
   if(PLACEABLE.indexOf(bt)<0){ toast(NAMES[bt]+' 不能放置(在背包里点"吃"食用)'); return; }
   // 同种半砖 → 直接叠成完整方块
   if(isSlab(bt) && getBlock(hit.x,hit.y,hit.z)===bt){
@@ -2005,7 +2029,7 @@ function openBag(){
   p.appendChild(tabs);
   var t2=document.createElement('div'); t2.className='ctitle';
   t2.textContent='物品栏 · 点物品放入当前格子'; p.appendChild(t2);
-  var grid=document.createElement('div'); grid.className='bag-grid';
+  var grid=document.createElement('div'); grid.className='bag-grid items';
   PLACEABLE.filter(function(t){ return bagTab==='all' || itemCategory(t)===bagTab; }).forEach(function(t){
     var d=document.createElement('div'); d.className='bag-item'; d.title=NAMES[t]||'';
     d.appendChild(iconFor(t));
@@ -2034,6 +2058,25 @@ function openBag(){
     fd.addEventListener('pointerdown', eatPork);
     fd.addEventListener('click', eatPork);
     fg.appendChild(fd); p.appendChild(fg);
+  }
+  var toolIds=Object.keys(TOOLS).map(Number);
+  if(toolIds.length){
+    var tt=document.createElement('div'); tt.className='ctitle';
+    tt.textContent='工具 / 武器(点一下拿在手上)'; p.appendChild(tt);
+    var tg=document.createElement('div'); tg.className='bag-grid';
+    toolIds.forEach(function(t){
+      var d=document.createElement('div'); d.className='bag-item'+(invCount(t)?'':' off');
+      d.title=NAMES[t]+(invCount(t)?'':'（没有，先合成）');
+      d.appendChild(iconFor(t));
+      var c=document.createElement('span'); c.className='cnt'; c.textContent=invCount(t)||''; d.appendChild(c);
+      function pick(e){ if(e){e.preventDefault();e.stopPropagation();}
+        if(invCount(t)<=0){ toast('没有'+NAMES[t]+'，先在合成区做一个'); return; }
+        hotSlots[selected]=t; buildHotbar(); closeBag(); toast('拿在手上:'+NAMES[t]); }
+      d.addEventListener('pointerdown', pick);
+      d.addEventListener('click', pick);
+      tg.appendChild(d);
+    });
+    p.appendChild(tg);
   }
   var cls=document.createElement('div'); cls.className='cclose'; cls.textContent='关闭';
   cls.addEventListener('click', function(){ closeBag(); });
@@ -2174,7 +2217,29 @@ function loadGame(){
 }
 
 // ===================== 方块选择栏 =====================
+function drawTool(bt){
+  var c=document.createElement('canvas'); c.width=32; c.height=32;
+  var g=c.getContext('2d'); g.imageSmoothingEnabled=false;
+  if(bt===B.STICK){ g.fillStyle='#8b6a3f'; g.fillRect(14,6,4,20); g.fillStyle='#6f5230'; g.fillRect(14,6,1,20); }
+  else if(bt===B.WOOD_PICK||bt===B.STONE_PICK){
+    var head=(bt===B.WOOD_PICK)?'#b98a4b':'#9a9a9a', hi=(bt===B.WOOD_PICK)?'#d3a463':'#bdbdbd';
+    g.fillStyle='#8b6a3f'; g.fillRect(14,10,4,18);           // 木柄
+    g.fillStyle=head; g.fillRect(6,6,20,5);                   // 镐头
+    g.fillStyle=hi;   g.fillRect(6,6,20,2);
+    g.fillRect(6,11,4,4); g.fillRect(22,11,4,4);              // 两端下垂
+  } else {
+    var blade=(bt===B.WOOD_SWORD)?'#c49a5c':'#c9c9c9', edge=(bt===B.WOOD_SWORD)?'#e0b877':'#efefef';
+    g.fillStyle=blade; g.fillRect(13,4,6,18);                 // 剑身
+    g.fillStyle=edge;  g.fillRect(13,4,2,18);
+    g.fillStyle='#6f5230'; g.fillRect(11,22,10,4);            // 护手
+    g.fillStyle='#8b6a3f'; g.fillRect(14,26,4,4);             // 柄
+  }
+  var d=document.createElement('div'); d.className='icon';
+  d.style.backgroundImage='url('+c.toDataURL()+')';
+  return d;
+}
 function iconFor(bt){
+  if(TOOLS[bt]) return drawTool(bt);
   if(bt===B.PORK){
     var mc=document.createElement('canvas'); mc.width=32; mc.height=32;
     var mg=mc.getContext('2d');

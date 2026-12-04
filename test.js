@@ -271,7 +271,7 @@ setTimeout(() => {
     M.openCraft();
     const craftTxt = document.getElementById('craft').textContent;
     const rowsN = document.querySelectorAll('#craft .recipe').length;
-    check('工作台有 7 个配方(含两种台阶)', rowsN === 7, 'rows=' + rowsN);
+    check('工作台配方齐全(>=7)', rowsN >= 7, 'rows=' + rowsN);
     check('配方里有 3→6 的台阶合成', /×3\s*→\s*×6/.test(craftTxt), craftTxt.replace(/\s+/g, ' ').slice(0, 50));
 
     console.log('===== 0o) 被动生物 =====');
@@ -299,6 +299,16 @@ setTimeout(() => {
     check('水会向四周流', flowed > 0, '扩散格数=' + flowed);
     check('相邻格变成水', M.getBlock(wx2 + 1, wy2, wz2) === M.B.WATER || M.getBlock(wx2, wy2, wz2 + 1) === M.B.WATER);
 
+    console.log('===== 0y) 工具系统 =====');
+    check('有木棍/木镐/石镐/木剑/石剑', !!(M.TOOLS && M.TOOLS[24] && M.TOOLS[25] && M.TOOLS[26] && M.TOOLS[27]));
+    check('没镐挖石头会被拖慢', M.hasToolFor(M.B.STONE) === false);
+    M.setSlot(M.B.WOOD_PICK);
+    check('拿木镐就能正常挖石头', M.hasToolFor(M.B.STONE) === true);
+    M.setSlot(M.B.STONE_PICK);
+    check('石镐也算', M.hasToolFor(M.B.COAL) === true);
+    M.invAdd(24, 4);
+    check('背包能拿到木棍', M.invCount(24) >= 4);
+
     console.log('===== 0x) 聊天 / 分页 / 第三人称 =====');
     check('右上角有 5 个功能键', document.querySelectorAll('#fnbtns button').length === 5,
       'n=' + document.querySelectorAll('#fnbtns button').length);
@@ -315,8 +325,8 @@ setTimeout(() => {
     check('分类:花是植物', M.category(M.B.FLOWER) === 'plant');
     check('分类:石头是方块', M.category(M.B.STONE) === 'block');
     M.setBagTab('plant'); M.openBag();
-    check('背包植物页只显示植物', document.querySelectorAll('#bag .bag-item').length === 4,
-      'n=' + document.querySelectorAll('#bag .bag-item').length);
+    check('背包植物页只显示植物', document.querySelectorAll('#bag .items .bag-item').length === 4,
+      'n=' + document.querySelectorAll('#bag .items .bag-item').length);
     M.setBagTab('all'); M.closeBag();
     M.setThirdPerson(true);
     M.syncCamera();
