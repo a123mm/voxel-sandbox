@@ -54,7 +54,8 @@
            letter-spacing:6px; z-index:80; pointer-events:none; text-shadow:0 2px 8px #000; }
   #perf { position:absolute; left:10px; top:194px; display:none; font-size:10px; line-height:1.5;
           color:#9fe8a0; background:rgba(0,0,0,.5); padding:5px 7px; border-radius:6px;
-          pointer-events:none; font-family:monospace; white-space:pre; }
+          pointer-events:none; font-family:monospace; white-space:normal;
+          max-width:min(92vw,560px); word-break:break-all; }
   #chatlog { position:absolute; left:10px; bottom:132px; width:min(72vw,420px);
              font-size:12px; line-height:1.45; pointer-events:none; z-index:70; }
   #chatlog .msg { background:rgba(0,0,0,.45); padding:2px 7px; border-radius:5px;
@@ -280,7 +281,7 @@
     el.textContent = '出错了:\n' + m + '\n' + (s||'') + ':' + l + ':' + c + (e && e.stack ? '\n' + e.stack : '');
   };
 </script>
-<script src="three.min.js?v=36"></script>
-<script src="game.js?v=36"></script>
+<script src="three.min.js?v=37"></script>
+<script src="game.js?v=37"></script>
 </body>
 </html>
