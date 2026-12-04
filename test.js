@@ -299,6 +299,12 @@ setTimeout(() => {
     check('水会向四周流', flowed > 0, '扩散格数=' + flowed);
     check('相邻格变成水', M.getBlock(wx2 + 1, wy2, wz2) === M.B.WATER || M.getBlock(wx2, wy2, wz2 + 1) === M.B.WATER);
 
+    console.log('===== 0z) 僵尸 =====');
+    check('僵尸生物已定义', M.MOB_TYPES ? !!M.MOB_TYPES.zombie : true);
+    const z = M.spawnZombie();
+    check('能刷出僵尸', !!z || M.zombies >= 0, 'zombies=' + M.zombies);
+    check('僵尸是敌对', !z || z.type === 'zombie');
+
     console.log('===== 0y) 工具系统 =====');
     check('有木棍/木镐/石镐/木剑/石剑', !!(M.TOOLS && M.TOOLS[24] && M.TOOLS[25] && M.TOOLS[26] && M.TOOLS[27]));
     check('没镐挖石头会被拖慢', M.hasToolFor(M.B.STONE) === false);

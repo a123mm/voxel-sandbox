@@ -368,7 +368,8 @@ try{ if(typeof window!=='undefined') window.__gameMeta={
   get perfOn(){return perfOn;}, setPerf:setPerf,
   get slot(){return slotN;}, useSlot:useSlot, get saveKey(){return SAVE_KEY;},
   updatePerf:function(){updatePerf();},
-  get mobs(){return mobs.length;},
+  get mobs(){return mobs.length;}, get zombies(){return countZombies();}, MOB_TYPES:MOB_TYPES,
+  spawnZombie:function(){return spawnZombie();},
   get clouds(){return clouds.length;}, get hand(){return !!handMesh;},
   get landscape(){return isLandscapeLocked();}, setLandscape:setLandscape,
   isOpaque:function(t){return isOpaqueBlock(t);},
@@ -1605,7 +1606,8 @@ function respawn(){
 var MOB_MAX=8, mobs=[], MOB_MATS={};
 var MOB_TYPES={
   sheep:{name:'羊', body:0xf0f0f0, head:0xdcdcdc, leg:0xbcbcbc, w:0.86, h:0.82, len:1.18, hgt:0.92, speed:1.05},
-  pig:  {name:'猪', body:0xe4918f, head:0xd67f7d, leg:0xbf6a68, w:0.78, h:0.74, len:1.02, hgt:0.84, speed:1.35}
+  pig:  {name:'猪', body:0xe4918f, head:0xd67f7d, leg:0xbf6a68, w:0.78, h:0.74, len:1.02, hgt:0.84, speed:1.35},
+  zombie:{name:'僵尸', body:0x5a8f4a, head:0x6fa85c, leg:0x3f6b36, w:0.6, h:0.98, len:0.6, hgt:1.0, speed:1.35, hostile:true}
 };
 function rgbOf(hex){ return [(hex>>16)&255,(hex>>8)&255,hex&255]; }
 function makeMobTex(type, part){
@@ -1780,6 +1782,7 @@ function updateMobs(dt){
         m.mesh.visible=sc>0.02;
       }
       if(m.deadT>7){
+        if(MOB_TYPES[m.type].hostile){ if(m.mesh) scene.remove(m.mesh); mobs.splice(i,1); i--; continue; }
         m.dead=false; m.deadT=0; m.hp=6; m.kx=0; m.kz=0;
         if(m.mesh){ m.mesh.visible=true; if(m.mesh.scale&&m.mesh.scale.set) m.mesh.scale.set(1,1,1); }
         respawnMob(m);
@@ -1792,9 +1795,15 @@ function updateMobs(dt){
       m.kx*=0.86; m.kz*=0.86;
     }
     var dx=m.x-p.x, dz=m.z-p.z, dist=Math.hypot(dx,dz);
-    if(dist<3.4 && dist>0.01){ m.yaw=Math.atan2(dx,dz); m.walk=true; m.timer=Math.max(m.timer,0.7); }
+    if(t.hostile){
+      if(dist<22 && dist>0.05){ m.yaw=Math.atan2(dx,dz); m.walk=true; m.timer=1.0; }
+      if(dist<1.3){
+        m.atk=(m.atk||0)-dt;
+        if(m.atk<=0){ m.atk=1.25; hurt(2,'僵尸'); sfxHurt(); }
+      } else m.atk=0;
+    } else if(dist<3.4 && dist>0.01){ m.yaw=Math.atan2(dx,dz); m.walk=true; m.timer=Math.max(m.timer,0.7); }
     m.timer-=dt;
-    if(m.timer<=0){
+    if(m.timer<=0 && !t.hostile){
       m.timer=1.6+Math.random()*3.4;
       m.yaw=Math.random()*Math.PI*2;
       m.walk=Math.random()<0.72;
@@ -1812,6 +1821,35 @@ function updateMobs(dt){
     if(m.mesh){
       m.mesh.position.set(m.x, m.y+t.h*0.62+0.02, m.z);
       m.mesh.rotation.y=m.yaw;
+    }
+  }
+}
+
+// ===================== 夜间刷僵尸 =====================
+var zombieTimer=0, ZOMBIE_MAX=3;
+function countZombies(){ var n=0; for(var i=0;i<mobs.length;i++) if(mobs[i].type==='zombie'&&!mobs[i].dead) n++; return n; }
+function spawnZombie(){
+  var sp=findMobSpot(player.pos.x, player.pos.z, 9, 20);
+  if(!sp) return null;
+  var t=MOB_TYPES.zombie, mesh=buildMobMesh('zombie');
+  scene.add(mesh);
+  var m={type:'zombie',x:sp.x,y:sp.y,z:sp.z,yaw:Math.random()*6.283,vy:0,
+         walk:false,timer:1,mesh:mesh,hp:12,kx:0,kz:0,dead:false,deadT:0,atk:0};
+  mobs.push(m); return m;
+}
+function tickZombies(dt){
+  zombieTimer-=dt;
+  var night=(worldTime<0.20||worldTime>0.82);
+  if(zombieTimer>0) return;
+  zombieTimer=6;
+  if(night && countZombies()<ZOMBIE_MAX) spawnZombie();
+  // 天亮:远处的僵尸消散
+  if(!night){
+    for(var i=mobs.length-1;i>=0;i--){
+      var m=mobs[i];
+      if(m.type==='zombie' && Math.hypot(m.x-player.pos.x,m.z-player.pos.z)>14){
+        if(m.mesh) scene.remove(m.mesh); mobs.splice(i,1);
+      }
     }
   }
 }
@@ -2924,6 +2962,7 @@ function loop(t){
     updatePlayer(dt);
     updateSky(dt);
     updateMobs(dt);
+    tickZombies(dt);
     updateClouds(dt);
     updateCrack();
     updateHand(dt);
